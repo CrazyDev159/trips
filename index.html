@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>הטיולים שלי</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;text-align:center;padding:24px;background:#3a1226;color:#fff;font:18px/1.5 Arial,sans-serif}button{font:inherit;padding:10px 24px;border:0;border-radius:99px}</style></head>
+<body><p id="msg">טוען את הטיולים…</p><script>
+/* Shell only: no trip data here. The part after # in the link says which Google sheet app to open. */
+(async()=>{
+const say=(t,b,f)=>{const m=document.getElementById('msg');m.textContent=t;if(b){const x=document.createElement('button');x.textContent=b;x.onclick=f;m.after(x)}};
+const open=new Promise((ok,no)=>{const r=indexedDB.open('trips',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=async(mode,f)=>{const d=await open;return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const kv={get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k)),clear:()=>tx('readwrite',s=>s.clear())};
+try{
+ const sw=navigator.serviceWorker;if(sw){const had=!!sw.controller;await sw.register('sw.js').catch(()=>{});if(!had)await Promise.race([new Promise(r=>sw.addEventListener('controllerchange',r,{once:true})),new Promise(r=>setTimeout(r,3000))])}
+ navigator.storage?.persist?.().catch(()=>{});
+ const ok=k=>/^AKfy[\w-]{40,120}$/.test(k||''),h=location.hash.slice(1),old=await kv.get('key').catch(()=>'');let key=ok(h)?h:old;
+ if(!ok(key))return say('צריך לפתוח את הקישור המלא שקיבלת.');
+ if(old&&old!==key)return say('הקישור הזה שייך לאפליקציית טיולים אחרת. מעבר אליה ימחק את מה ששמור בטלפון.','מעבר',async()=>{await kv.clear();await kv.set('key',key);location.reload()});
+ await kv.set('key',key);if(h!==key)history.replaceState(null,'','#'+key);
+ const api='https://script.google.com/macros/s/'+key+'/exec';
+ const fresh=async()=>{const r=await fetch(api,{method:'POST',headers:{'Content-Type':'text/plain'},body:'{"f":"page"}'}),j=await r.json();if(!j.ok)throw 0;await kv.set('page',j.ok);return j.ok};
+ let page=await kv.get('page');if(page)fresh().catch(()=>{});else page=await fresh();
+ window.TRIP_API=api;window.TRIP_KV=kv;document.open();document.write(page);document.close();
+}catch(e){say('בפעם הראשונה צריך חיבור לאינטרנט.','ניסיון נוסף',()=>location.reload())}
+})();
+</script></body></html>
